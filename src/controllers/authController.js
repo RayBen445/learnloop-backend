@@ -20,6 +20,10 @@ import {
 const SALT_ROUNDS = 10;
 const MIN_PASSWORD_LENGTH = 8;
 
+// Dummy hash for constant-time comparison in login (to prevent timing attacks)
+// This is a valid bcrypt hash of a random string.
+const DUMMY_HASH = '$2b$10$BvH43/l2nmA/FEjejypTfOIbnlr2J100ytbLVKBmYwIo12Xp2BgR6';
+
 /**
  * Register a new user
  * 
@@ -247,18 +251,14 @@ export async function login(req, res) {
       where: { email }
     });
 
-    if (!user) {
-      return res.status(401).json({
-        error: 'Invalid email or password',
-        message: 'The email or password you entered is incorrect. Please try again.',
-        code: 'INVALID_CREDENTIALS'
-      });
-    }
+    // Use user's hash if found, otherwise use dummy hash (to prevent timing attacks)
+    const passwordHash = user ? user.hashedPassword : DUMMY_HASH;
 
-    // Verify password
-    const isValidPassword = await bcrypt.compare(password, user.hashedPassword);
+    // Always verify password to ensure constant time execution
+    const isPasswordMatch = await bcrypt.compare(password, passwordHash);
 
-    if (!isValidPassword) {
+    // Check if user exists AND password is correct
+    if (!user || !isPasswordMatch) {
       return res.status(401).json({
         error: 'Invalid email or password',
         message: 'The email or password you entered is incorrect. Please try again.',
